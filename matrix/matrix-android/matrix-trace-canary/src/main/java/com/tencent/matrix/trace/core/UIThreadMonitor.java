@@ -134,6 +134,10 @@ public class UIThreadMonitor implements BeatLifecycle, Runnable {
 
         });
         this.isInit = true;
+        // 新增：Android 7.0 及以上跳过 Choreographer 反射
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            return;
+        }
         choreographer = Choreographer.getInstance();
         frameIntervalNanos = ReflectUtils.reflectObject(choreographer, "mFrameIntervalNanos", Constants.DEFAULT_FRAME_DURATION);
         callbackQueueLock = ReflectUtils.reflectObject(choreographer, "mLock", new Object());
@@ -323,6 +327,10 @@ public class UIThreadMonitor implements BeatLifecycle, Runnable {
         }
         if (!isAlive) {
             this.isAlive = true;
+            // 新增：Android 7.0 及以上跳过 Choreographer 反射
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                return;
+            }
             synchronized (this) {
                 MatrixLog.i(TAG, "[onStart] callbackExist:%s %s", Arrays.toString(callbackExist), Utils.getStack());
                 callbackExist = new boolean[CALLBACK_LAST + 1];
