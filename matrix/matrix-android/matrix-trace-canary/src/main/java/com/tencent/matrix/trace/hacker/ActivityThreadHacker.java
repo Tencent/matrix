@@ -192,31 +192,74 @@ public class ActivityThreadHacker {
 
         }
 
-        private Method method = null;
+        private LaunchActivityDetector launchActivityDetector;
 
         private boolean isLaunchActivity(Message msg) {
-            if (Build.VERSION.SDK_INT > Build.VERSION_CODES.O_MR1) {
-                if (msg.what == EXECUTE_TRANSACTION && msg.obj != null) {
-                    try {
-                        if (null == method) {
-                            Class clazz = Class.forName("android.app.servertransaction.ClientTransaction");
-                            method = clazz.getDeclaredMethod("getCallbacks");
-                            method.setAccessible(true);
-                        }
-                        List list = (List) method.invoke(msg.obj);
-                        if (!list.isEmpty()) {
-                            return list.get(0).getClass().getName().endsWith(".LaunchActivityItem");
-                        }
-                    } catch (Exception e) {
-                        MatrixLog.e(TAG, "[isLaunchActivity] %s", e);
-                    }
-                }
-                return msg.what == LAUNCH_ACTIVITY;
-            } else {
+            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.O_MR1) {
                 return msg.what == LAUNCH_ACTIVITY || msg.what == RELAUNCH_ACTIVITY;
             }
+            if (msg.what != EXECUTE_TRANSACTION || msg.obj == null) {
+                return msg.what == LAUNCH_ACTIVITY;
+            }
+            if (launchActivityDetector == null) {
+                launchActivityDetector = new LaunchActivityDetector(msg.obj.getClass(), Build.VERSION.SDK_INT);
+            }
+            return launchActivityDetector.hasLaunchActivity(msg.obj);
         }
     }
 
+    static final class LaunchActivityDetector {
+        private final Method getTransactionItems;
+        private Method getCallbacks;
+        private boolean callbacksResolved;
 
+        LaunchActivityDetector(Class<?> transactionClass, int sdkInt) {
+            getTransactionItems = sdkInt >= 35 ? findMethod(transactionClass, "getTransactionItems") : null;
+        }
+
+        boolean hasLaunchActivity(Object transaction) {
+            List<?> items = readItems(getTransactionItems, transaction);
+            // Android 15 can still use the legacy representation when bundling is disabled.
+            if (items == null) {
+                if (!callbacksResolved) {
+                    getCallbacks = findMethod(transaction.getClass(), "getCallbacks");
+                    callbacksResolved = true;
+                }
+                items = readItems(getCallbacks, transaction);
+            }
+
+            // A pending transaction can already contain items before the launch request.
+            if (items != null) {
+                for (Object item : items) {
+                    if (item != null && item.getClass().getName().endsWith(".LaunchActivityItem")) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static Method findMethod(Class<?> type, String name) {
+            try {
+                Method method = type.getDeclaredMethod(name);
+                method.setAccessible(true);
+                return method;
+            } catch (Exception e) {
+                MatrixLog.w(TAG, "[isLaunchActivity] cannot access %s: %s", name, e);
+                return null;
+            }
+        }
+
+        private static List<?> readItems(Method method, Object transaction) {
+            if (method == null) {
+                return null;
+            }
+            try {
+                return (List<?>) method.invoke(transaction);
+            } catch (Exception e) {
+                MatrixLog.e(TAG, "[isLaunchActivity] %s", e);
+                return null;
+            }
+        }
+    }
 }
