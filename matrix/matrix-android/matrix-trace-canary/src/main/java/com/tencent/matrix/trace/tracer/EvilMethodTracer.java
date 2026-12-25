@@ -90,7 +90,7 @@ public class EvilMethodTracer extends Tracer implements ILooperListener {
             if (dispatchCost >= evilThresholdMs) {
                 long[] data = AppMethodBeat.getInstance().copyData(indexRecord);
                 String scene = AppActiveMatrixDelegate.INSTANCE.getVisibleScene();
-                MatrixHandlerThread.getDefaultHandler().post(new AnalyseTask(isForeground(), scene, data, dispatchCost, endNs));
+                MatrixHandlerThread.getDefaultHandler().post(new AnalyseTask(isForeground(), scene, data, dispatchCost, endNs / Constants.TIME_MILLIS_TO_NANO));
             }
         } finally {
             indexRecord.release();
